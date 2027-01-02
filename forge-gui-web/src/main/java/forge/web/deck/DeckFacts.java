@@ -2,6 +2,7 @@ package forge.web.deck;
 
 import com.google.common.collect.MapMaker;
 import com.google.common.primitives.Ints;
+import forge.StaticData;
 import forge.deck.CardPool;
 import forge.deck.CommanderBracketCalculator;
 import forge.deck.Deck;
@@ -67,7 +68,7 @@ public final class DeckFacts {
     /** The same verdict as problem, cached for each deck until it is saved. */
     public static String problemAt(final Deck deck, final GameType format, final GameFormat pool) {
         final String table = format.name() + "|" + (pool == null ? "" : pool.getName()) + "|"
-                + Legality.enforced();
+                + Legality.enforced() + "|" + StaticData.instance().allowCustomCardsInDecksConformance();
         return VERDICTS.computeIfAbsent(deck, d -> new ConcurrentHashMap<>())
                 .computeIfAbsent(table, t -> Optional.ofNullable(problem(deck, format, pool))).orElse(null);
     }
@@ -75,6 +76,12 @@ public final class DeckFacts {
     /** The deck's colour identity as WUBRG letters, or "C" when it has none. */
     public static String colors(final Deck deck) {
         return CardCatalog.letters(DeckProxy.getColorIdentity(deck));
+    }
+
+    /** The image key of the card the deck lists show for a deck, or null. */
+    public static String cover(final Deck deck) {
+        final PaperCard card = new DeckProxy(deck, null, null, null).getCoverCard();
+        return card == null ? null : card.getImageKey(false);
     }
 
     /** What the panel shows about a deck next to its card list. The types use the editor's own headings, so the two agree. */

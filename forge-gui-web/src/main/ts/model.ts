@@ -1,6 +1,6 @@
 // The browser's copy of the game. Server messages update it here, and everything on the page is drawn from it
 
-import type { EventFormat, Screen, Format, DeckGenOptions, Edition, DeckMatches, DevState, MatchScore, Address, CataloguePage, EditorState, ImportResult, CardStateView, AutoDecisions, ChoicesRequest, CardView, Controls, DeckDetails, DrawOffer, DeckSummary, Detail, GameEvent, GameView, HostChoice, LobbyTable, Notice, Person, PlayerDetail, Playable, PlayerView, PlayerZone, Printing, Prompt, Ref, Refs, Request, SavedSleeveArt, ShownZone, StackMenu, StateMessage, TrackedObject, ZoneType, ExtraChoices, LimitedOptions, LimitedPools, DraftState, TourneyState, TourneySave, ExcludedSets } from './protocol';
+import type { EventFormat, Screen, Format, DeckGenOptions, Edition, DeckMatches, DevState, MatchScore, Address, CataloguePage, EditorState, ImportResult, CardStateView, AutoDecisions, ChoicesRequest, CardView, Controls, DeckDetails, DrawOffer, DeckSummary, Detail, GameEvent, GameType, GameView, HostChoice, LobbyTable, Notice, Person, PlayerDetail, Playable, PlayerView, PlayerZone, Printing, Prompt, Ref, Refs, Request, SavedSleeveArt, ShownZone, StackMenu, StateMessage, TrackedObject, ZoneType, ExtraChoices, LimitedOptions, LimitedPools, DraftState, TourneyState, TourneySave, ExcludedSets, PuzzlePlayed, PuzzleRow, GauntletList } from './protocol';
 import { campaigns } from './campaigns';
 import type { UiState } from './ui';
 
@@ -33,6 +33,8 @@ export interface Model {
   screen: Screen;
   playerName: string;
   decks: DeckSummary[];
+  /** The format the decks are listed for. It is null until a list arrives. */
+  decksFormat: GameType | null;
   error: string | null;
   lobby: LobbyTable | null;
   addresses: Address[] | null;
@@ -105,6 +107,12 @@ export interface Model {
   /** The host's Excluded Sets list, requested each time its picker opens. */
   excludedSets: ExcludedSets | null;
   limitedPools: LimitedPools | null;
+  /** Every puzzle, or null until the server has read them. */
+  puzzles: PuzzleRow[] | null;
+  /** The gauntlets as last listed, or null until the server has read them. */
+  gauntlets: GauntletList | null;
+  /** The puzzle being played. */
+  puzzle: PuzzlePlayed | null;
   /** The campaign mode whose pages are shown, and the save open in it. Its matches also name this save. */
   campaign: string | null;
   campaignSave: string | null;
@@ -128,6 +136,7 @@ export function createModel(): Model {
     screen: 'menu',
     playerName: '',
     decks: [],
+    decksFormat: null,
     error: null,
     lobby: null,
     addresses: null,
@@ -170,6 +179,9 @@ export function createModel(): Model {
     cardSets: null,
     excludedSets: null,
     limitedPools: null,
+    puzzles: null,
+    gauntlets: null,
+    puzzle: null,
     campaign: null,
     campaignSave: null,
     ...campaigns()?.fields(),

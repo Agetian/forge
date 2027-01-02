@@ -12,6 +12,7 @@ import forge.game.GameEntityView;
 import forge.game.card.CardView;
 import forge.game.player.PlayerView;
 import forge.gamemodes.net.DeltaPacket;
+import forge.gamemodes.tournament.Tournament.Decided;
 
 import java.lang.annotation.Annotation;
 import java.lang.annotation.ElementType;
@@ -33,7 +34,7 @@ import java.util.stream.Stream;
 public final class MessageJson {
     /** The classes whose nested records make up the protocol. Each campaign mode has its own class. */
     private static final List<Class<?>> HOLDERS = List.of(FromBrowser.class, ToBrowser.class, CampaignProtocol.class,
-            ConquestProtocol.class, RogueProtocol.class);
+            ConquestProtocol.class, QuestProtocol.class, RogueProtocol.class);
     private static final Gson GSON = new Gson();
     /** Writes every message to the browser. Nulls are kept, because a property sent as null has gone back to its default. */
     public static final Gson WRITER = new GsonBuilder().serializeNulls().create();
@@ -128,11 +129,11 @@ public final class MessageJson {
         }
     }
 
-    /** Whether a component may be null. An engine record such as GameLogEntry cannot carry the mark, so the card or player it names may be null. */
+    /** Whether a component may be null. An engine record such as GameLogEntry cannot carry the mark, so the card or player it names may be null, and so may how a tournament's match was decided. */
     static boolean mayBeNull(final RecordComponent c) {
         final Class<?> holder = c.getDeclaringRecord().getEnclosingClass();
         return c.isAnnotationPresent(Nullable.class)
-                || (holder == null || !HOLDERS.contains(holder)) && GameEntityView.class.isAssignableFrom(c.getType());
+                || (holder == null || !HOLDERS.contains(holder)) && (GameEntityView.class.isAssignableFrom(c.getType()) || c.getType() == Decided.class);
     }
 
     static JsonElement toJson(final Object value) {

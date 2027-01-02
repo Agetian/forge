@@ -8,6 +8,7 @@ import forge.card.DraftOptions.DoublePick;
 import forge.deck.CommanderBracketCalculator;
 import forge.deck.CommanderOptions;
 import forge.deck.DeckSection;
+import forge.deck.DeckType;
 import forge.game.GameEntityView;
 import forge.game.GameFormat.FormatType;
 import forge.game.GameLogEntry;
@@ -46,8 +47,8 @@ public final class ToBrowser {
     public record Ref(int ref) {
     }
 
-    /** The page the browser shows: the start page, a seat being taken, match setup, the Limited pages, a campaign page, a table's tournament, or a match. */
-    public enum Screen { menu, opening, setup, event, campaign, tourney, playing }
+    /** The page the browser shows: the start page, a seat being taken, match setup, the Limited pages, a campaign page, a table's tournament, the puzzles, the gauntlets, or a match. */
+    public enum Screen { menu, opening, setup, event, campaign, tourney, puzzles, gauntlets, playing }
 
     /**
      * eventKind is set on the event screen, and campaign on the campaign screen.
@@ -97,7 +98,7 @@ public final class ToBrowser {
     }
 
     @Message("decks")
-    public record Decks(List<DeckSummary> decks, @Nullable String cardPool, @Nullable DeckGenOptions deckGen) {
+    public record Decks(GameType format, List<DeckSummary> decks, @Nullable String cardPool, @Nullable DeckGenOptions deckGen) {
     }
 
     /** How the host's generators build their decks, as desktop's lobby sets it. Sent only to the host, because these are the host's preferences. */
@@ -249,13 +250,14 @@ public final class ToBrowser {
      * inBrowser says the deck is saved in a guest's browser, not in the host's decks. copyOf names a read-only deck that the first change will copy.
      * commanderZone says the format has a commander. anyPartner says any card may join the commander, as deck legality is off. copyLimit is the most copies allowed of a card other than a basic land, or null for no limit.
      * fixed says a collection, a game mode or a tournament owns the deck, so its name and check cannot change and it cannot be deleted.
+     * mainOnly says only the main deck can change.
      */
     public record EditorState(String name, String check, GameType format, @Nullable String cardPool, boolean unrestricted,
             boolean inBrowser, @Nullable String copyOf, List<EditorCard> commanders, boolean commanderZone, boolean commanderWanted, boolean anyPartner,
             @Nullable Integer copyLimit, String identity,
             List<EditorGroup> main, List<EditorCard> sideboard, List<EditorLand> lands, DeckStats stats,
             @Nullable String verdict, boolean canUndo, @Nullable String landed,
-            boolean limited, @Nullable String landSet, List<Edition> landSets, @Nullable String collection, boolean fixed,
+            boolean limited, @Nullable String landSet, List<Edition> landSets, @Nullable String collection, boolean fixed, boolean mainOnly,
             List<EditorSection> sections, @Nullable EditorRemovals removals, List<FormatCheck> formats) {
     }
 
@@ -326,12 +328,14 @@ public final class ToBrowser {
     }
 
     /**
-     * In a collection, value is what exiling or retrieving the card is worth. problem is why it can't be exiled.
+     * In a collection, value is what exiling, retrieving, buying or selling the card is worth. problem is why it can't be exiled.
+     * count is how many copies the list holds, owned how many the player has of a card for sale, and note a line under the card.
      * ownLimit is the most copies the card's own rules allow in any deck, in place of the format's limit, or null when its rules set none.
      * It is Integer.MAX_VALUE for a card a deck may hold any number of.
      */
     public record CatalogueRow(String name, String image, String cost, int mv, String colors, String type, @Nullable String pt,
-            String heading, int inDeck, @Nullable String problem, @Nullable Boolean isNew, @Nullable Integer value, @Nullable String key, @Nullable Integer ownLimit) {
+            String heading, int inDeck, @Nullable String problem, @Nullable Boolean isNew, @Nullable Integer value,
+            @Nullable Integer count, @Nullable Integer owned, @Nullable String note, @Nullable String key, @Nullable Integer ownLimit) {
     }
 
     @Message("cardSearch")
@@ -359,10 +363,24 @@ public final class ToBrowser {
     /** A few buttons, or a list. */
     public enum HostChoiceKind { confirm, choices }
 
-    /** A question outside a match, answered with the indices chosen. */
+    /** How a question's options are drawn: as a list of names, or as cards, set packs, quest worlds or formats. */
+    public enum HostLook { text, card, pack, world, format }
+
+    /** An option of a question. line says a few words about it. sets and generated describe a quest world, where generated is as in QuestWorldRow. */
+    public record HostOption(String name, List<String> images, @Nullable String line, List<String> sets, boolean generated) {
+        public static HostOption named(final String name) {
+            return new HostOption(name, List.of(), null, List.of(), false);
+        }
+
+        public static HostOption pictured(final String name, final String image) {
+            return new HostOption(name, List.of(image), null, List.of(), false);
+        }
+    }
+
+    /** A question outside a match, answered with the indices chosen. chosen is the option selected when it opens. */
     @Message("hostChoice")
-    public record HostChoice(int id, HostChoiceKind kind, @Nullable String title, @Nullable String message, int min, int max, List<String> options,
-            @Nullable List<String> images, @Nullable String pictured) {
+    public record HostChoice(int id, HostChoiceKind kind, @Nullable String title, @Nullable String message, int min, int max, HostLook look,
+            List<HostOption> options, @Nullable Integer chosen) {
     }
 
     /** A property set to null in a delta has returned to its default. events are in the order the game fired them. */
@@ -513,7 +531,7 @@ public final class ToBrowser {
             String highlightColor, int soundVolume, int musicVolume, String soundSet, List<String> soundSets,
             boolean filteredHands, MulliganRule mulliganRule, List<MulliganRule> mulliganRules,
             String aiProfile, List<String> aiProfiles, boolean ante, String undoMode, boolean draftRanking, List<ShortcutPref> shortcuts,
-            int excludedSets) {
+            int excludedSets, boolean allowCustomCards) {
     }
 
     /** The host's Excluded Sets list for its picker: every category and set, and the sets excluded whole or in part now. */
@@ -631,6 +649,11 @@ public final class ToBrowser {
             @SerializedName("default") int defaultAnswer) {
     }
 
+    /** Shows what the match is about. The game waits until the player starts it. */
+    @Request("briefing")
+    public record BriefingRequest() {
+    }
+
     @Request("text")
     public record TextRequest(@Nullable String title, @Nullable String message, @Nullable String initial, boolean numeric,
             @SerializedName("default") @Nullable String defaultAnswer) {
@@ -734,9 +757,11 @@ public final class ToBrowser {
 
     /**
      * kind and pool name the saved pool the tournament is played with, and are null when it was started from a table. inMatch is true
-     * while one of its matches is open, the player's own or one they watch. avatar is the player's.
+     * while one of its matches is open, the player's own or one they watch. avatar is the player's. gauntlet is set only for a gauntlet from
+     * the gauntlets page.
      */
-    public record TourneyState(String id, @Nullable EventFormat kind, @Nullable String pool, TournamentView view, boolean inMatch, int avatar) {
+    public record TourneyState(String id, @Nullable EventFormat kind, @Nullable String pool, TournamentView view, boolean inMatch, int avatar,
+            @Nullable TourneyGauntlet gauntlet) {
     }
 
     /** A structure, the rounds a field plays it in, and why the field cannot play it, or null. */
@@ -763,6 +788,41 @@ public final class ToBrowser {
     /** The tables' saved tournaments, running ones first, then the most recently saved. */
     @Message("tourneySaves")
     public record TourneySaves(List<TourneySave> saves) {
+    }
+
+    /** humanControl means the player makes the opponent's decisions too. opponent is a name the puzzle gives them. set is the name of the set the puzzle was made for, and art is a card's image key. */
+    public record PuzzleRow(String id, String name, @Nullable String set, @Nullable String art, List<String> cards, @Nullable String difficulty,
+            @Nullable String goal, int turnsLeft, @Nullable String description, @Nullable String opponent, boolean humanControl, boolean solved) {
+    }
+
+    /** The puzzle being played. lastTurn is the number of the turn it ends on. */
+    @Message("puzzle")
+    public record PuzzlePlayed(PuzzleRow puzzle, int lastTurn) {
+    }
+
+    /** Every puzzle, those for the newest set first. */
+    @Message("puzzles")
+    public record PuzzleList(List<PuzzleRow> puzzles) {
+    }
+
+    /**
+     * A contest or one of the player's gauntlets. id is its folder's name. art is a card's image key. date is a year, a month or a day, as in
+     * 2021-10. wins, deck and colors are the player's run, and a gauntlet with no run has no deck. completed is only for contests.
+     */
+    public record GauntletRow(String id, String name, @Nullable String description, @Nullable String format, @Nullable String date, @Nullable String art,
+            List<String> opponents, boolean commander, boolean completed, int wins, @Nullable String deck, @Nullable String colors) {
+    }
+
+    @Message("gauntlets")
+    public record GauntletList(List<GauntletRow> saved, List<GauntletRow> contests, List<DeckType> quickTypes, List<DeckType> commanderTypes) {
+    }
+
+    /** What a gauntlet's tournament does not say: its name, the player's deck, and the opponents' decks in the order they are played. */
+    public record TourneyGauntlet(String name, @Nullable String description, @Nullable String date, boolean commander, String deck, String colors, List<GauntletOpponent> opponents) {
+    }
+
+    /** An opponent's deck. art is a card's image key. */
+    public record GauntletOpponent(String name, @Nullable String art) {
     }
 
     /** Every message record. The TypeScript is generated from these. */
